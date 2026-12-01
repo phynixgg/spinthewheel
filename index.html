@@ -28,6 +28,9 @@
   textarea { width:100%; min-height:200px; background:#120f1c; color:var(--text); border:1px solid #3a2f55; border-radius:8px; padding:8px; font-size:15px; }
   button { background:var(--gold); color:#1a1407; border:0; border-radius:10px; padding:10px 18px; font-size:16px; font-weight:700; cursor:pointer; margin-top:10px; }
   .err { color:var(--red); }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; } .controls button { margin-top:0; }
+  button.ok { background:var(--green); color:#06140d; } button.ghost { background:#3a2f55; color:var(--text); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
 </style>
 </head>
 <body>
@@ -39,6 +42,15 @@
     <div class="banner" id="banner"></div>
   </div>
   <aside class="side">
+    <div id="host" hidden>
+      <h2>🎮 主持人控制</h2>
+      <div class="controls">
+        <button id="bSpin">🎡 轉</button>
+        <button id="bConfirm" class="ok">✅ 確認（他在）</button>
+        <button id="bFinish" class="ghost">🏁 結束抽獎</button>
+      </div>
+      <p class="legend" id="hostMsg">只有你的連結有這些按鈕；直播／OBS 請用「直播用」連結。</p>
+    </div>
     <div id="manual" hidden>
       <h2>手動模式</h2>
       <p class="legend">沒有從 Discord 開啟時，可以自己貼名字，一行一個。名字後面加「*2」代表 2 份機會。</p>
@@ -58,7 +70,7 @@
   const cv = document.getElementById("wheel"), ctx = cv.getContext("2d");
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.hash.slice(1));
-  const API = params.get("api"), TOKEN = params.get("t");
+  const API = params.get("api"), TOKEN = params.get("t"), KEY = params.get("k");
   let entrants = [], rotation = 0, anim = null, lastSpin = 0, state = null;
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -139,10 +151,29 @@
         if (JSON.stringify(st.entrants) !== JSON.stringify(entrants) && st.status !== "waiting") { entrants = st.entrants; draw(); }
         lastSpin = st.spin_id;
       }
-      state = st; renderSide(st); renderBanner(st);
+      state = st; renderSide(st); renderBanner(st); renderHost(st);
       if (st.status === "finished") return;
     } catch (e) { $("banner").innerHTML = `<div class="count err">讀不到抽獎資料：${esc(e.message)}</div>`; }
     setTimeout(poll, 1000);
+  }
+
+  function renderHost(st) {
+    if (!KEY) return;
+    $("host").hidden = false;
+    const busy = st.status === "spinning" || st.status === "waiting";
+    $("bSpin").disabled = busy || st.status === "finished" || !st.entrants.length;
+    $("bConfirm").disabled = st.status !== "waiting";
+    $("bFinish").disabled = st.status === "finished";
+  }
+
+  async function act(action) {
+    if (action === "finish" && !confirm("確定要結束這場抽獎嗎？")) return;
+    $("hostMsg").textContent = "處理中…";
+    try {
+      const r = await fetch(`${API}/api/draw/${encodeURIComponent(TOKEN)}/${action}?k=${encodeURIComponent(KEY)}`, { method: "POST" });
+      const st = await r.json();
+      $("hostMsg").textContent = r.ok ? "✔️ 已送出" : `⚠️ ${st.error || r.status}`;
+    } catch (e) { $("hostMsg").textContent = `⚠️ 連不到機器人：${e.message}`; }
   }
 
   function manualMode() {
@@ -160,6 +191,9 @@
   }
 
   draw();
+  $("bSpin").addEventListener("click", () => act("spin"));
+  $("bConfirm").addEventListener("click", () => act("confirm"));
+  $("bFinish").addEventListener("click", () => act("finish"));
   if (API && TOKEN) poll(); else manualMode();
 })();
 </script>
