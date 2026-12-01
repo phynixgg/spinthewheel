@@ -14,6 +14,8 @@
   .stage { position:relative; display:flex; flex-direction:column; align-items:center; }
   .wheel-box { position:relative; width:min(66vh, 100%); aspect-ratio:1; }
   canvas { width:100%; height:100%; }
+  canvas.clickable { cursor:pointer; }
+  .hint { color:var(--muted); font-size:14px; margin-top:6px; }
   .pointer { position:absolute; top:-6px; left:50%; transform:translateX(-50%); width:0; height:0;
     border-left:22px solid transparent; border-right:22px solid transparent; border-top:40px solid var(--gold);
     filter:drop-shadow(0 3px 4px rgba(0,0,0,.5)); z-index:2; }
@@ -39,6 +41,7 @@
     <h1>🎡 鳳凰語音抽獎</h1>
     <p class="sub" id="sub">讀取中…</p>
     <div class="wheel-box"><div class="pointer"></div><canvas id="wheel" width="1000" height="1000"></canvas></div>
+    <div class="hint" id="hint"></div>
     <div class="banner" id="banner"></div>
   </div>
   <aside class="side">
@@ -46,6 +49,7 @@
       <h2>🎮 主持人控制</h2>
       <div class="controls">
         <button id="bSpin">🎡 轉</button>
+        <button id="bShuffle" class="ghost">🔀 打亂順序</button>
         <button id="bConfirm" class="ok">✅ 確認（他在）</button>
         <button id="bFinish" class="ghost">🏁 結束抽獎</button>
       </div>
@@ -55,7 +59,7 @@
       <h2>手動模式</h2>
       <p class="legend">沒有從 Discord 開啟時，可以自己貼名字，一行一個。名字後面加「*2」代表 2 份機會。</p>
       <textarea id="names" placeholder="小明&#10;小美*2"></textarea>
-      <button id="manualSpin">🎡 轉</button>
+      <button id="manualSpin">🎡 轉</button> <button id="manualShuffle" class="ghost">🔀 打亂順序</button>
     </div>
     <h2>🏆 得獎</h2><div id="winners" class="legend">—</div>
     <h2>🎟️ 輪盤上的人</h2>
@@ -71,7 +75,21 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.hash.slice(1));
   const API = params.get("api"), TOKEN = params.get("t"), KEY = params.get("k");
-  let entrants = [], rotation = 0, anim = null, lastSpin = 0, state = null;
+  let entrants = [], rotation = 0, anim = null, lastSpin = 0, state = null, order = [];
+  const hostImg = new Image(); let hostReady = false;
+  hostImg.onload = () => { hostReady = true; draw(); }; hostImg.src = "host.jpg";
+
+  // Shuffle only changes where names sit on the wheel; the winner is still drawn fairly by the bot.
+  const applyOrder = list => order.length ? list.slice().sort((a, b) => {
+    const ia = order.indexOf(a.id), ib = order.indexOf(b.id);
+    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+  }) : list;
+  function shuffle() {
+    if (anim && state && state.status === "spinning") return;
+    const ids = entrants.map(e => e.id);
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    order = ids; entrants = applyOrder(entrants); draw(); renderSide(state);
+  }
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -96,10 +114,31 @@
       let name = s.e.name; if (name.length > 10) name = name.slice(0, 9) + "…";
       ctx.fillText(name, R - 34, size / 3); ctx.restore();
     }
+    // pegs on slice borders (turn with the wheel)
+    for (const s of sl) { ctx.save(); ctx.rotate(s.start); ctx.beginPath(); ctx.arc(R - 22, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff4d6"; ctx.fill(); ctx.strokeStyle = "#8a5a12"; ctx.lineWidth = 2; ctx.stroke(); ctx.restore(); }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(R, R, 46, 0, Math.PI * 2); ctx.fillStyle = "#14111f"; ctx.fill();
-    ctx.font = "60px sans-serif"; ctx.textAlign = "center"; ctx.fillText("🐦‍🔥", R, R + 20);
+    // golden frame with marquee lights (fixed, like a TV game show)
+    ctx.beginPath(); ctx.arc(R, R, R - 6, 0, Math.PI * 2); ctx.lineWidth = 14; ctx.strokeStyle = "#e8a33d"; ctx.stroke();
+    const bulbs = 36, lit = Math.floor(performance.now() / 300) % 2;
+    for (let i = 0; i < bulbs; i++) { const a = i / bulbs * Math.PI * 2;
+      ctx.beginPath(); ctx.arc(R + Math.cos(a) * (R - 6), R + Math.sin(a) * (R - 6), 6, 0, Math.PI * 2);
+      ctx.fillStyle = (i % 2 === lit) ? "#fffbe6" : "#b8860b"; ctx.fill(); }
+    // host in the middle
+    const hr = R * 0.24;
+    ctx.save(); ctx.beginPath(); ctx.arc(R, R, hr + 12, 0, Math.PI * 2);
+    const g = ctx.createRadialGradient(R, R, hr, R, R, hr + 12); g.addColorStop(0, "#fff1c1"); g.addColorStop(1, "#b8860b");
+    ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(R, R, hr, 0, Math.PI * 2); ctx.clip();
+    if (hostReady) ctx.drawImage(hostImg, R - hr, R - hr, hr * 2, hr * 2);
+    else { ctx.fillStyle = "#14111f"; ctx.fillRect(R - hr, R - hr, hr * 2, hr * 2); ctx.font = "90px sans-serif"; ctx.textAlign = "center"; ctx.fillText("🐦‍🔥", R, R + 30); }
+    ctx.restore();
+    // name plate
+    ctx.save(); ctx.fillStyle = "#d9483b"; const pw = 210, ph = 46, py = R + hr - 8;
+    ctx.beginPath(); ctx.roundRect(R - pw / 2, py, pw, ph, 12); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#ffe08a"; ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = '800 28px "Noto Sans TC", sans-serif'; ctx.textAlign = "center"; ctx.fillText("主持人 Dyao", R, py + 33); ctx.restore();
   }
+  setInterval(() => { if (!anim || (state && state.status !== "spinning")) draw(); }, 300);  // blink the lights
 
   // Rotate so the pointer (top, angle -90°) lands inside the winner's slice.
   function spinTo(id, ms) {
@@ -110,7 +149,7 @@
     to = from + turns + ((to - from) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
     const t0 = performance.now(), dur = Math.max(1500, ms);
     cancelAnimationFrame(anim);
-    const step = now => { const k = Math.min(1, (now - t0) / dur); rotation = from + (to - from) * (1 - Math.pow(1 - k, 4)); draw(); if (k < 1) anim = requestAnimationFrame(step); };
+    const step = now => { const k = Math.min(1, (now - t0) / dur); rotation = from + (to - from) * (1 - Math.pow(1 - k, 4)); draw(); anim = k < 1 ? requestAnimationFrame(step) : null; };
     anim = requestAnimationFrame(step);
   }
 
@@ -145,10 +184,11 @@
       $("sub").textContent = `${st.channel}　｜　剩 ${st.entrants.length} 人`;
       if (st.spin_id !== lastSpin && st.status === "spinning" && st.current) {
         // Keep the spun person on the wheel while it turns, even if the list already changed.
-        entrants = st.entrants.some(e => e.id === st.current.id) ? st.entrants : st.entrants.concat([st.current]);
+        entrants = applyOrder(st.entrants.some(e => e.id === st.current.id) ? st.entrants : st.entrants.concat([st.current]));
         lastSpin = st.spin_id; spinTo(st.current.id, st.spin_ms_left);
       } else if (st.status !== "spinning" && (st.status !== "waiting" || !anim)) {
-        if (JSON.stringify(st.entrants) !== JSON.stringify(entrants) && st.status !== "waiting") { entrants = st.entrants; draw(); }
+        const next = applyOrder(st.entrants);
+        if (JSON.stringify(next) !== JSON.stringify(entrants) && st.status !== "waiting") { entrants = next; draw(); }
         lastSpin = st.spin_id;
       }
       state = st; renderSide(st); renderBanner(st); renderHost(st);
@@ -164,6 +204,9 @@
     $("bSpin").disabled = busy || st.status === "finished" || !st.entrants.length;
     $("bConfirm").disabled = st.status !== "waiting";
     $("bFinish").disabled = st.status === "finished";
+    $("bShuffle").disabled = busy;
+    cv.classList.toggle("clickable", !$("bSpin").disabled);
+    $("hint").textContent = $("bSpin").disabled ? "" : "👆 點輪盤就開始轉";
   }
 
   async function act(action) {
@@ -182,6 +225,14 @@
       const m = s.match(/^(.*?)\*(\d+)$/); return { id: String(i), name: (m ? m[1] : s).trim(), weight: m ? Math.max(1, +m[2]) : 1, tags: [] };
     });
     $("names").addEventListener("input", () => { entrants = read(); draw(); renderSide(null); });
+    $("manualShuffle").addEventListener("click", () => { entrants = read(); shuffleManual(); });
+    cv.classList.add("clickable"); $("hint").textContent = "👆 點輪盤就開始轉";
+    cv.addEventListener("click", () => $("manualSpin").click());
+    function shuffleManual() {
+      const lines = $("names").value.split("\n").filter(l => l.trim());
+      for (let i = lines.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [lines[i], lines[j]] = [lines[j], lines[i]]; }
+      $("names").value = lines.join("\n"); entrants = read(); draw(); renderSide(null);
+    }
     $("manualSpin").addEventListener("click", () => {
       entrants = read(); if (!entrants.length) return;
       const total = entrants.reduce((a, e) => a + e.weight, 0); let r = Math.random() * total;
@@ -194,6 +245,8 @@
   $("bSpin").addEventListener("click", () => act("spin"));
   $("bConfirm").addEventListener("click", () => act("confirm"));
   $("bFinish").addEventListener("click", () => act("finish"));
+  $("bShuffle").addEventListener("click", shuffle);
+  if (KEY) cv.addEventListener("click", () => { if (!$("bSpin").disabled) act("spin"); });
   if (API && TOKEN) poll(); else manualMode();
 })();
 </script>
