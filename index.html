@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鳳凰語音抽獎輪盤</title>
+<style>
+  :root { --bg:#14111f; --panel:#1f1a2e; --text:#f4efe6; --muted:#a89fb8; --gold:#e8a33d; --red:#d9483b; --green:#3fb37f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; }
+  .wrap { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:20px; padding:20px; min-height:100vh; }
+  @media (max-width:900px){ .wrap{ grid-template-columns:1fr; } }
+  h1 { margin:0 0 4px; font-size:28px; } .sub { color:var(--muted); margin:0 0 12px; }
+  .stage { position:relative; display:flex; flex-direction:column; align-items:center; }
+  .wheel-box { position:relative; width:min(66vh, 100%); aspect-ratio:1; }
+  canvas { width:100%; height:100%; }
+  .pointer { position:absolute; top:-6px; left:50%; transform:translateX(-50%); width:0; height:0;
+    border-left:22px solid transparent; border-right:22px solid transparent; border-top:40px solid var(--gold);
+    filter:drop-shadow(0 3px 4px rgba(0,0,0,.5)); z-index:2; }
+  .banner { margin-top:16px; min-height:96px; text-align:center; }
+  .winner { font-size:44px; font-weight:800; color:var(--gold); }
+  .count { font-size:22px; margin-top:6px; } .count.ok { color:var(--green); } .count.bad { color:var(--red); }
+  .side { background:var(--panel); border-radius:14px; padding:16px; overflow:auto; max-height:calc(100vh - 40px); }
+  .side h2 { font-size:16px; margin:12px 0 8px; color:var(--gold); }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid #2c2540; font-size:15px; }
+  .tag { font-size:12px; padding:1px 6px; border-radius:8px; background:#3a2f55; color:#e5d9ff; margin-left:4px; }
+  .legend { font-size:13px; color:var(--muted); }
+  textarea { width:100%; min-height:200px; background:#120f1c; color:var(--text); border:1px solid #3a2f55; border-radius:8px; padding:8px; font-size:15px; }
+  button { background:var(--gold); color:#1a1407; border:0; border-radius:10px; padding:10px 18px; font-size:16px; font-weight:700; cursor:pointer; margin-top:10px; }
+  .err { color:var(--red); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage">
+    <h1>🎡 鳳凰語音抽獎</h1>
+    <p class="sub" id="sub">讀取中…</p>
+    <div class="wheel-box"><div class="pointer"></div><canvas id="wheel" width="1000" height="1000"></canvas></div>
+    <div class="banner" id="banner"></div>
+  </div>
+  <aside class="side">
+    <div id="manual" hidden>
+      <h2>手動模式</h2>
+      <p class="legend">沒有從 Discord 開啟時，可以自己貼名字，一行一個。名字後面加「*2」代表 2 份機會。</p>
+      <textarea id="names" placeholder="小明&#10;小美*2"></textarea>
+      <button id="manualSpin">🎡 轉</button>
+    </div>
+    <h2>🏆 得獎</h2><div id="winners" class="legend">—</div>
+    <h2>🎟️ 輪盤上的人</h2>
+    <p class="legend">每人 1 份；加成伺服器 +1；YouTube 會員 +1</p>
+    <div id="list"></div>
+    <h2 id="missedTitle" hidden>⌛ 沒有確認（這次不算）</h2><div id="missed" class="legend"></div>
+  </aside>
+</div>
+<script>
+(() => {
+  const COLORS = ["#e8a33d","#d9483b","#7b5cd6","#3fb37f","#2f8fd8","#c2569b","#e07b39","#4bb3b3"];
+  const cv = document.getElementById("wheel"), ctx = cv.getContext("2d");
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.hash.slice(1));
+  const API = params.get("api"), TOKEN = params.get("t");
+  let entrants = [], rotation = 0, anim = null, lastSpin = 0, state = null;
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  function slices(list) {
+    const total = list.reduce((a, e) => a + e.weight, 0) || 1;
+    let a = 0;
+    return list.map((e, i) => { const s = { e, start: a, end: a + e.weight / total * Math.PI * 2, color: COLORS[i % COLORS.length] }; a = s.end; return s; });
+  }
+
+  function draw() {
+    const R = cv.width / 2; ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.save(); ctx.translate(R, R); ctx.rotate(rotation);
+    const sl = slices(entrants);
+    if (!sl.length) { ctx.fillStyle = "#2c2540"; ctx.beginPath(); ctx.arc(0, 0, R - 10, 0, Math.PI * 2); ctx.fill(); }
+    for (const s of sl) {
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R - 10, s.start, s.end); ctx.closePath();
+      ctx.fillStyle = s.color; ctx.fill(); ctx.strokeStyle = "#14111f"; ctx.lineWidth = 4; ctx.stroke();
+      const mid = (s.start + s.end) / 2, span = s.end - s.start;
+      ctx.save(); ctx.rotate(mid); ctx.textAlign = "right"; ctx.fillStyle = "#fff";
+      const size = Math.max(14, Math.min(40, span * R * 0.45));
+      ctx.font = `700 ${size}px "Noto Sans TC", sans-serif`;
+      let name = s.e.name; if (name.length > 10) name = name.slice(0, 9) + "…";
+      ctx.fillText(name, R - 34, size / 3); ctx.restore();
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(R, R, 46, 0, Math.PI * 2); ctx.fillStyle = "#14111f"; ctx.fill();
+    ctx.font = "60px sans-serif"; ctx.textAlign = "center"; ctx.fillText("🐦‍🔥", R, R + 20);
+  }
+
+  // Rotate so the pointer (top, angle -90°) lands inside the winner's slice.
+  function spinTo(id, ms) {
+    const s = slices(entrants).find(x => x.e.id === id); if (!s) return;
+    const target = s.start + (s.end - s.start) * (0.2 + Math.random() * 0.6);
+    const pointer = -Math.PI / 2, from = rotation;
+    let to = pointer - target; const turns = 6 * Math.PI * 2;
+    to = from + turns + ((to - from) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const t0 = performance.now(), dur = Math.max(1500, ms);
+    cancelAnimationFrame(anim);
+    const step = now => { const k = Math.min(1, (now - t0) / dur); rotation = from + (to - from) * (1 - Math.pow(1 - k, 4)); draw(); if (k < 1) anim = requestAnimationFrame(step); };
+    anim = requestAnimationFrame(step);
+  }
+
+  function renderSide(st) {
+    $("list").innerHTML = entrants.map(e => `<div class="row"><span>${esc(e.name)}${(e.tags||[]).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</span><span>${e.weight} 份</span></div>`).join("") || '<p class="legend">沒有人</p>';
+    if (st) {
+      $("winners").innerHTML = st.winners.map((w, i) => `<div class="row"><span>${i + 1}. ${esc(w.name)}</span></div>`).join("") || "—";
+      $("missedTitle").hidden = !st.missed.length;
+      $("missed").innerHTML = st.missed.map(m => esc(m.name)).join("、");
+    }
+  }
+
+  function renderBanner(st) {
+    const b = $("banner");
+    if (st.status === "spinning") { b.innerHTML = '<div class="count">轉動中…</div>'; return; }
+    if (st.status === "waiting" && st.current) {
+      const sec = Math.ceil(st.confirm_ms_left / 1000);
+      b.innerHTML = `<div class="winner">🎉 ${esc(st.current.name)}</div><div class="count ${st.responded ? "ok" : ""}">` +
+        (st.responded ? "✅ 已回應「我在」，等鳳凰確認" : "請說「我在」！") + ` ⏳ ${sec} 秒</div>`; return;
+    }
+    if (st.status === "confirmed" && st.winners.length) { b.innerHTML = `<div class="winner">🏆 ${esc(st.winners[st.winners.length - 1].name)} 得獎！</div>`; return; }
+    if (st.status === "expired" && st.missed.length) { b.innerHTML = `<div class="count bad">⌛ ${esc(st.missed[st.missed.length - 1].name)} 沒有確認，這次不算</div>`; return; }
+    if (st.status === "finished") { b.innerHTML = '<div class="count">🏁 抽獎結束，恭喜得獎者！</div>'; return; }
+    b.innerHTML = '<div class="count">等待開轉…</div>';
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch(`${API}/api/draw/${encodeURIComponent(TOKEN)}`, { cache: "no-store" });
+      const st = await r.json();
+      if (!r.ok) throw new Error(st.error || r.status);
+      $("sub").textContent = `${st.channel}　｜　剩 ${st.entrants.length} 人`;
+      if (st.spin_id !== lastSpin && st.status === "spinning" && st.current) {
+        // Keep the spun person on the wheel while it turns, even if the list already changed.
+        entrants = st.entrants.some(e => e.id === st.current.id) ? st.entrants : st.entrants.concat([st.current]);
+        lastSpin = st.spin_id; spinTo(st.current.id, st.spin_ms_left);
+      } else if (st.status !== "spinning" && (st.status !== "waiting" || !anim)) {
+        if (JSON.stringify(st.entrants) !== JSON.stringify(entrants) && st.status !== "waiting") { entrants = st.entrants; draw(); }
+        lastSpin = st.spin_id;
+      }
+      state = st; renderSide(st); renderBanner(st);
+      if (st.status === "finished") return;
+    } catch (e) { $("banner").innerHTML = `<div class="count err">讀不到抽獎資料：${esc(e.message)}</div>`; }
+    setTimeout(poll, 1000);
+  }
+
+  function manualMode() {
+    $("manual").hidden = false; $("sub").textContent = "手動模式";
+    const read = () => $("names").value.split("\n").map(s => s.trim()).filter(Boolean).map((s, i) => {
+      const m = s.match(/^(.*?)\*(\d+)$/); return { id: String(i), name: (m ? m[1] : s).trim(), weight: m ? Math.max(1, +m[2]) : 1, tags: [] };
+    });
+    $("names").addEventListener("input", () => { entrants = read(); draw(); renderSide(null); });
+    $("manualSpin").addEventListener("click", () => {
+      entrants = read(); if (!entrants.length) return;
+      const total = entrants.reduce((a, e) => a + e.weight, 0); let r = Math.random() * total;
+      const w = entrants.find(e => (r -= e.weight) < 0) || entrants[0];
+      spinTo(w.id, 5000); setTimeout(() => { $("banner").innerHTML = `<div class="winner">🎉 ${esc(w.name)}</div>`; }, 5000);
+    });
+  }
+
+  draw();
+  if (API && TOKEN) poll(); else manualMode();
+})();
+</script>
+</body>
+</html>
