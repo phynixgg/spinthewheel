@@ -5,43 +5,86 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>鳳凰語音抽獎輪盤</title>
 <style>
-  :root { --bg:#14111f; --panel:#1f1a2e; --text:#f4efe6; --muted:#a89fb8; --gold:#e8a33d; --red:#d9483b; --green:#3fb37f; }
+  :root { --bg:#0e0b18; --panel:#1c1630cc; --text:#f7f1e6; --muted:#b3a8c6; --gold:#ffc54d; --gold2:#e8a33d; --red:#ff4d5e; --green:#3fd68f; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; }
-  .wrap { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:20px; padding:20px; min-height:100vh; }
+  body { margin:0; color:var(--text); font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; overflow-x:hidden;
+    background:var(--bg); min-height:100vh; }
+  /* stage lights sweeping behind everything */
+  .bg { position:fixed; inset:0; z-index:-1; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 120%, #3a1c5c 0%, #140f24 55%, #0b0814 100%); }
+  .beam { position:absolute; bottom:-10%; width:34vw; height:130vh; transform-origin:50% 100%; opacity:.18;
+    background:linear-gradient(to top, rgba(255,214,120,.9), rgba(255,214,120,0)); filter:blur(8px); animation:sweep 7s ease-in-out infinite alternate; }
+  .beam.b1 { left:5%; } .beam.b2 { right:5%; animation-delay:-3.5s; } .beam.b3 { left:38%; opacity:.1; animation-duration:9s; }
+  body.spinning .beam { animation-duration:1.6s; opacity:.32; }
+  body.win .beam { background:linear-gradient(to top, rgba(255,90,120,.95), rgba(255,90,120,0)); opacity:.35; animation-duration:1s; }
+  @keyframes sweep { from { transform:rotate(-22deg); } to { transform:rotate(22deg); } }
+  .stars { position:absolute; inset:0; background-image:radial-gradient(2px 2px at 20% 30%, #fff8, transparent),
+    radial-gradient(2px 2px at 70% 20%, #fff6, transparent), radial-gradient(1.5px 1.5px at 40% 70%, #fff7, transparent),
+    radial-gradient(2px 2px at 85% 60%, #ffd77a99, transparent), radial-gradient(1.5px 1.5px at 10% 80%, #fff6, transparent);
+    animation:twinkle 3s ease-in-out infinite alternate; }
+  @keyframes twinkle { from { opacity:.4; } to { opacity:1; } }
+
+  .wrap { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:20px; padding:18px; min-height:100vh; }
   @media (max-width:900px){ .wrap{ grid-template-columns:1fr; } }
-  h1 { margin:0 0 4px; font-size:28px; } .sub { color:var(--muted); margin:0 0 12px; }
   .stage { position:relative; display:flex; flex-direction:column; align-items:center; }
-  .wheel-box { position:relative; width:min(66vh, 100%); aspect-ratio:1; }
-  canvas { width:100%; height:100%; }
-  canvas.clickable { cursor:pointer; }
-  .hint { color:var(--muted); font-size:14px; margin-top:6px; }
-  .pointer { position:absolute; top:-6px; left:50%; transform:translateX(-50%); width:0; height:0;
-    border-left:22px solid transparent; border-right:22px solid transparent; border-top:40px solid var(--gold);
-    filter:drop-shadow(0 3px 4px rgba(0,0,0,.5)); z-index:2; }
-  .banner { margin-top:16px; min-height:96px; text-align:center; }
-  .winner { font-size:44px; font-weight:800; color:var(--gold); }
-  .count { font-size:22px; margin-top:6px; } .count.ok { color:var(--green); } .count.bad { color:var(--red); }
-  .side { background:var(--panel); border-radius:14px; padding:16px; overflow:auto; max-height:calc(100vh - 40px); }
+  .title { margin:0; font-size:40px; font-weight:900; letter-spacing:2px; text-align:center;
+    background:linear-gradient(180deg,#fff6d1 0%,#ffc54d 55%,#e07b39 100%); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 3px 0 #6b2a0a) drop-shadow(0 0 18px #ff9d2e88); animation:titlePulse 2.4s ease-in-out infinite; }
+  @keyframes titlePulse { 50% { transform:scale(1.04); } }
+  .sub { color:var(--muted); margin:2px 0 10px; font-size:15px; }
+  .wheel-box { position:relative; width:min(64vh, 100%); aspect-ratio:1; }
+  .wheel-box::before { content:""; position:absolute; inset:-4%; border-radius:50%; z-index:-1;
+    background:radial-gradient(circle, #ffcf6a55 0%, transparent 65%); animation:glow 2s ease-in-out infinite alternate; }
+  body.spinning .wheel-box::before { animation-duration:.35s; }
+  @keyframes glow { from { opacity:.5; transform:scale(.97); } to { opacity:1; transform:scale(1.03); } }
+  canvas#wheel { width:100%; height:100%; display:block; }
+  canvas#wheel.clickable { cursor:pointer; }
+  .hint { color:var(--gold); font-size:16px; margin-top:8px; font-weight:700; animation:bob 1.2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform:translateY(-4px); } }
+  .hype { height:34px; margin-top:6px; font-size:24px; font-weight:800; color:#fff; text-shadow:0 0 12px #ff9d2e; }
+
+  .banner { margin-top:6px; min-height:120px; text-align:center; }
+  .winner { font-size:56px; font-weight:900; color:#fff; text-shadow:0 0 6px #ff9d2e, 0 0 26px #ff4d5e, 0 4px 0 #6b2a0a;
+    animation:pop .6s cubic-bezier(.2,1.6,.4,1) both; }
+  .winner.big { font-size:64px; background:linear-gradient(180deg,#fff,#ffd36b); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 4px 0 #6b2a0a) drop-shadow(0 0 20px #ffb34d); }
+  @keyframes pop { from { transform:scale(.2) rotate(-8deg); opacity:0; } to { transform:scale(1) rotate(0); opacity:1; } }
+  .count { font-size:24px; margin-top:6px; font-weight:700; } .count.ok { color:var(--green); } .count.bad { color:var(--red); }
+  .timer { display:inline-flex; align-items:center; justify-content:center; width:74px; height:74px; border-radius:50%; margin-left:10px; vertical-align:middle;
+    font-size:30px; font-weight:900; background:conic-gradient(var(--gold) var(--p), #ffffff22 0); position:relative; }
+  .timer::after { content:attr(data-s); position:absolute; inset:7px; border-radius:50%; background:#1b1430; display:flex; align-items:center; justify-content:center; }
+  .timer.hot { background:conic-gradient(var(--red) var(--p), #ffffff22 0); animation:shake .4s linear infinite; }
+  @keyframes shake { 25% { transform:translateX(-2px) rotate(-2deg); } 75% { transform:translateX(2px) rotate(2deg); } }
+
+  .side { background:var(--panel); backdrop-filter:blur(6px); border:1px solid #ffffff14; border-radius:16px; padding:16px; overflow:auto; max-height:calc(100vh - 36px); }
   .side h2 { font-size:16px; margin:12px 0 8px; color:var(--gold); }
-  .row { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid #2c2540; font-size:15px; }
-  .tag { font-size:12px; padding:1px 6px; border-radius:8px; background:#3a2f55; color:#e5d9ff; margin-left:4px; }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid #ffffff12; font-size:15px; }
+  .row.win { color:var(--gold); font-weight:800; }
+  .tag { font-size:12px; padding:1px 6px; border-radius:8px; background:#4a3a75; color:#efe6ff; margin-left:4px; }
   .legend { font-size:13px; color:var(--muted); }
-  textarea { width:100%; min-height:200px; background:#120f1c; color:var(--text); border:1px solid #3a2f55; border-radius:8px; padding:8px; font-size:15px; }
-  button { background:var(--gold); color:#1a1407; border:0; border-radius:10px; padding:10px 18px; font-size:16px; font-weight:700; cursor:pointer; margin-top:10px; }
-  .err { color:var(--red); }
+  textarea { width:100%; min-height:180px; background:#0f0b1a; color:var(--text); border:1px solid #4a3a75; border-radius:10px; padding:8px; font-size:15px; }
+  button { background:linear-gradient(180deg,#ffd77a,#e8a33d); color:#2a1606; border:0; border-radius:12px; padding:10px 16px; font-size:16px; font-weight:800; cursor:pointer; margin-top:10px;
+    box-shadow:0 4px 0 #8a5a12; transition:transform .08s; }
+  button:active { transform:translateY(3px); box-shadow:0 1px 0 #8a5a12; }
   .controls { display:flex; flex-wrap:wrap; gap:8px; } .controls button { margin-top:0; }
-  button.ok { background:var(--green); color:#06140d; } button.ghost { background:#3a2f55; color:var(--text); }
-  button:disabled { opacity:.4; cursor:not-allowed; }
+  button.ok { background:linear-gradient(180deg,#7af0b5,#2fb77a); box-shadow:0 4px 0 #17603f; color:#05190f; }
+  button.ghost { background:#3a2f5c; color:var(--text); box-shadow:0 4px 0 #1d1733; }
+  button:disabled { opacity:.35; cursor:not-allowed; }
+  .sound { position:fixed; right:16px; bottom:16px; z-index:5; margin:0; }
+  .err { color:var(--red); }
+  #fx { position:fixed; inset:0; pointer-events:none; z-index:10; }
 </style>
 </head>
 <body>
+<div class="bg"><div class="stars"></div><div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div></div>
+<canvas id="fx"></canvas>
 <div class="wrap">
   <div class="stage">
-    <h1>🎡 鳳凰語音抽獎</h1>
+    <h1 class="title">🎡 鳳凰幸運大輪盤</h1>
     <p class="sub" id="sub">讀取中…</p>
-    <div class="wheel-box"><div class="pointer"></div><canvas id="wheel" width="1000" height="1000"></canvas></div>
+    <div class="wheel-box"><canvas id="wheel" width="1000" height="1000"></canvas></div>
     <div class="hint" id="hint"></div>
+    <div class="hype" id="hype"></div>
     <div class="banner" id="banner"></div>
   </div>
   <aside class="side">
@@ -68,112 +111,211 @@
     <h2 id="missedTitle" hidden>⌛ 沒有確認（這次不算）</h2><div id="missed" class="legend"></div>
   </aside>
 </div>
+<button class="sound ghost" id="sound">🔇 開啟音效</button>
 <script>
 (() => {
-  const COLORS = ["#e8a33d","#d9483b","#7b5cd6","#3fb37f","#2f8fd8","#c2569b","#e07b39","#4bb3b3"];
+  const COLORS = [["#ff5f6d","#c41e3a"],["#ffc54d","#e07b10"],["#8e6cff","#5a2fd6"],["#3fd68f","#159a5a"],
+                  ["#3ab4ff","#1665c1"],["#ff6fcf","#b5248a"],["#ff9a3c","#c9560a"],["#45e0d0","#11908a"]];
+  const HYPE = ["誰會是今晚的幸運兒？", "歐氣集中！🙏", "停！停！停在我這！", "心跳加速中…💓", "鳳凰保佑 🐦‍🔥", "大獎就在眼前！"];
   const cv = document.getElementById("wheel"), ctx = cv.getContext("2d");
+  const fx = document.getElementById("fx"), fctx = fx.getContext("2d");
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.hash.slice(1));
   const API = params.get("api"), TOKEN = params.get("t"), KEY = params.get("k");
-  let entrants = [], rotation = 0, anim = null, lastSpin = 0, state = null, order = [];
+  let entrants = [], rotation = 0, anim = null, lastSpin = 0, state = null, order = [], prevStatus = "", winnerId = null;
+  let flap = 0;            // pointer kick, decays every frame
   const hostImg = new Image(); let hostReady = false;
-  hostImg.onload = () => { hostReady = true; draw(); }; hostImg.src = "host.jpg";
-
-  // Shuffle only changes where names sit on the wheel; the winner is still drawn fairly by the bot.
-  const applyOrder = list => order.length ? list.slice().sort((a, b) => {
-    const ia = order.indexOf(a.id), ib = order.indexOf(b.id);
-    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
-  }) : list;
-  function shuffle() {
-    if (anim && state && state.status === "spinning") return;
-    const ids = entrants.map(e => e.id);
-    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-    order = ids; entrants = applyOrder(entrants); draw(); renderSide(state);
-  }
-
+  hostImg.onload = () => { hostReady = true; }; hostImg.src = "host.jpg";
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-  function slices(list) {
-    const total = list.reduce((a, e) => a + e.weight, 0) || 1;
-    let a = 0;
-    return list.map((e, i) => { const s = { e, start: a, end: a + e.weight / total * Math.PI * 2, color: COLORS[i % COLORS.length] }; a = s.end; return s; });
+  // ---------------------------------------------------------------- sound (made in the browser, no files)
+  let audio = null, soundOn = false;
+  function enableSound() {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume(); soundOn = true; $("sound").textContent = "🔊 音效開啟"; $("sound").classList.remove("ghost");
+  }
+  $("sound").addEventListener("click", () => { if (soundOn) { soundOn = false; $("sound").textContent = "🔇 開啟音效"; $("sound").classList.add("ghost"); } else enableSound(); });
+  function tone(freq, dur, type = "square", vol = .12, when = 0) {
+    if (!soundOn || !audio) return;
+    const t = audio.currentTime + when, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .02);
+  }
+  const tick = () => tone(1800 + Math.random() * 300, .03, "square", .05);
+  const fanfare = () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { tone(f, .22, "triangle", .16, i * .12); tone(f / 2, .22, "sawtooth", .05, i * .12); });
+  const cheer = () => { fanfare(); setTimeout(() => [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, .35, "triangle", .14, i * .08)), 800); };
+  const buzzer = () => { tone(140, .6, "sawtooth", .15); tone(110, .6, "sawtooth", .12, .05); };
+  const beep = hot => tone(hot ? 1200 : 900, .08, "sine", .08);
+
+  // ---------------------------------------------------------------- confetti
+  let parts = [];
+  function confetti(n = 220) {
+    fx.width = innerWidth; fx.height = innerHeight;
+    for (let i = 0; i < n; i++) parts.push({ x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .45,
+      vx: (Math.random() - .5) * 22, vy: -Math.random() * 20 - 6, g: .45 + Math.random() * .2, s: 6 + Math.random() * 8,
+      r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: COLORS[i % COLORS.length][0], life: 0 });
+  }
+  function stepFx() {
+    if (!parts.length) { fctx.clearRect(0, 0, fx.width, fx.height); return; }
+    fctx.clearRect(0, 0, fx.width, fx.height);
+    parts = parts.filter(p => (p.life++ < 240) && p.y < fx.height + 40);
+    for (const p of parts) { p.vy += p.g; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.r); fctx.fillStyle = p.c; fctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); fctx.restore(); }
   }
 
-  function draw() {
-    const R = cv.width / 2; ctx.clearRect(0, 0, cv.width, cv.height);
+  // ---------------------------------------------------------------- wheel drawing
+  const applyOrder = list => order.length ? list.slice().sort((a, b) => {
+    const ia = order.indexOf(a.id), ib = order.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+  }) : list;
+  function shuffle() {
+    if (anim) return;
+    const ids = entrants.map(e => e.id);
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    order = ids; entrants = applyOrder(entrants); renderSide(state); tone(600, .08, "triangle", .08);
+  }
+  function slices(list) {
+    const total = list.reduce((a, e) => a + e.weight, 0) || 1; let a = 0;
+    return list.map((e, i) => { const s = { e, start: a, end: a + e.weight / total * Math.PI * 2, col: COLORS[i % COLORS.length] }; a = s.end; return s; });
+  }
+  const pointerAngle = -Math.PI / 2;
+  function sliceAtPointer(sl) {
+    const a = (((pointerAngle - rotation) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    return sl.find(s => a >= s.start && a < s.end);
+  }
+
+  function draw(now) {
+    const W = cv.width, R = W / 2, rim = R - 34; ctx.clearRect(0, 0, W, W);
+    const spinning = !!anim, t = now || performance.now();
+    const sl = slices(entrants), under = sliceAtPointer(sl);
+    const flash = winnerId && !spinning && Math.floor(t / 250) % 2 === 0;
+
+    // outer ring
+    const ring = ctx.createLinearGradient(0, 0, W, W); ring.addColorStop(0, "#fff0b8"); ring.addColorStop(.5, "#e8a33d"); ring.addColorStop(1, "#8a5a12");
+    ctx.beginPath(); ctx.arc(R, R, R - 4, 0, Math.PI * 2); ctx.fillStyle = ring; ctx.fill();
+    ctx.beginPath(); ctx.arc(R, R, rim + 6, 0, Math.PI * 2); ctx.fillStyle = "#2a1606"; ctx.fill();
+
+    // slices
     ctx.save(); ctx.translate(R, R); ctx.rotate(rotation);
-    const sl = slices(entrants);
-    if (!sl.length) { ctx.fillStyle = "#2c2540"; ctx.beginPath(); ctx.arc(0, 0, R - 10, 0, Math.PI * 2); ctx.fill(); }
+    if (!sl.length) { ctx.fillStyle = "#2c2540"; ctx.beginPath(); ctx.arc(0, 0, rim, 0, Math.PI * 2); ctx.fill(); }
     for (const s of sl) {
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R - 10, s.start, s.end); ctx.closePath();
-      ctx.fillStyle = s.color; ctx.fill(); ctx.strokeStyle = "#14111f"; ctx.lineWidth = 4; ctx.stroke();
+      const g = ctx.createRadialGradient(0, 0, rim * .25, 0, 0, rim); g.addColorStop(0, s.col[0]); g.addColorStop(1, s.col[1]);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, rim, s.start, s.end); ctx.closePath();
+      ctx.fillStyle = g; ctx.fill();
+      if ((flash && s.e.id === winnerId) || (spinning && s === under)) { ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fill(); }
+      ctx.strokeStyle = "#fff6dd"; ctx.lineWidth = 3; ctx.stroke();
       const mid = (s.start + s.end) / 2, span = s.end - s.start;
-      ctx.save(); ctx.rotate(mid); ctx.textAlign = "right"; ctx.fillStyle = "#fff";
-      const size = Math.max(14, Math.min(40, span * R * 0.45));
-      ctx.font = `700 ${size}px "Noto Sans TC", sans-serif`;
-      let name = s.e.name; if (name.length > 10) name = name.slice(0, 9) + "…";
-      ctx.fillText(name, R - 34, size / 3); ctx.restore();
+      ctx.save(); ctx.rotate(mid); ctx.textAlign = "right";
+      const size = Math.max(16, Math.min(46, span * rim * 0.42));
+      ctx.font = `900 ${size}px "Noto Sans TC", sans-serif`;
+      let name = s.e.name; if (name.length > 9) name = name.slice(0, 8) + "…";
+      ctx.lineWidth = 6; ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.strokeText(name, rim - 26, size / 3);
+      ctx.fillStyle = "#fff"; ctx.fillText(name, rim - 26, size / 3);
+      if (s.e.weight > 1) { ctx.font = `800 ${Math.max(14, size * .55)}px sans-serif`; ctx.fillStyle = "#ffe9a8"; ctx.fillText(`×${s.e.weight}`, rim * .42 + 40, size / 3); }
+      ctx.restore();
     }
-    // pegs on slice borders (turn with the wheel)
-    for (const s of sl) { ctx.save(); ctx.rotate(s.start); ctx.beginPath(); ctx.arc(R - 22, 0, 7, 0, Math.PI * 2);
-      ctx.fillStyle = "#fff4d6"; ctx.fill(); ctx.strokeStyle = "#8a5a12"; ctx.lineWidth = 2; ctx.stroke(); ctx.restore(); }
+    for (const s of sl) { ctx.save(); ctx.rotate(s.start); ctx.beginPath(); ctx.arc(rim - 8, 0, 8, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff8e0"; ctx.fill(); ctx.strokeStyle = "#8a5a12"; ctx.lineWidth = 3; ctx.stroke(); ctx.restore(); }
     ctx.restore();
-    // golden frame with marquee lights (fixed, like a TV game show)
-    ctx.beginPath(); ctx.arc(R, R, R - 6, 0, Math.PI * 2); ctx.lineWidth = 14; ctx.strokeStyle = "#e8a33d"; ctx.stroke();
-    const bulbs = 36, lit = Math.floor(performance.now() / 300) % 2;
+
+    // marquee bulbs: chase while spinning, all flash on a win
+    const bulbs = 40, speed = spinning ? 50 : 260, head = Math.floor(t / speed) % bulbs;
     for (let i = 0; i < bulbs; i++) { const a = i / bulbs * Math.PI * 2;
-      ctx.beginPath(); ctx.arc(R + Math.cos(a) * (R - 6), R + Math.sin(a) * (R - 6), 6, 0, Math.PI * 2);
-      ctx.fillStyle = (i % 2 === lit) ? "#fffbe6" : "#b8860b"; ctx.fill(); }
-    // host in the middle
-    const hr = R * 0.24;
-    ctx.save(); ctx.beginPath(); ctx.arc(R, R, hr + 12, 0, Math.PI * 2);
-    const g = ctx.createRadialGradient(R, R, hr, R, R, hr + 12); g.addColorStop(0, "#fff1c1"); g.addColorStop(1, "#b8860b");
-    ctx.fillStyle = g; ctx.fill(); ctx.restore();
+      const on = winnerId && !spinning ? flash : ((i - head + bulbs) % 4 === 0 || (!spinning && i % 2 === Math.floor(t / 500) % 2));
+      const x = R + Math.cos(a) * (R - 18), y = R + Math.sin(a) * (R - 18);
+      ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = on ? "#fffbe6" : "#7a5410"; ctx.shadowColor = "#ffd76a"; ctx.shadowBlur = on ? 18 : 0; ctx.fill(); ctx.shadowBlur = 0; }
+
+    // host in the middle with a pulsing halo
+    const hr = R * 0.23, pulse = 1 + Math.sin(t / (spinning ? 90 : 400)) * .04;
+    ctx.save(); ctx.beginPath(); ctx.arc(R, R, (hr + 16) * pulse, 0, Math.PI * 2);
+    const halo = ctx.createRadialGradient(R, R, hr, R, R, (hr + 16) * pulse); halo.addColorStop(0, "#fff1c1"); halo.addColorStop(1, "#b8860b");
+    ctx.fillStyle = halo; ctx.shadowColor = "#ffcf6a"; ctx.shadowBlur = 30; ctx.fill(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(R, R, hr, 0, Math.PI * 2); ctx.clip();
     if (hostReady) ctx.drawImage(hostImg, R - hr, R - hr, hr * 2, hr * 2);
-    else { ctx.fillStyle = "#14111f"; ctx.fillRect(R - hr, R - hr, hr * 2, hr * 2); ctx.font = "90px sans-serif"; ctx.textAlign = "center"; ctx.fillText("🐦‍🔥", R, R + 30); }
+    else { ctx.fillStyle = "#1b1430"; ctx.fillRect(R - hr, R - hr, hr * 2, hr * 2); ctx.font = "100px sans-serif"; ctx.textAlign = "center"; ctx.fillText("🐦‍🔥", R, R + 34); }
     ctx.restore();
-    // name plate
-    ctx.save(); ctx.fillStyle = "#d9483b"; const pw = 210, ph = 46, py = R + hr - 8;
-    ctx.beginPath(); ctx.roundRect(R - pw / 2, py, pw, ph, 12); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#ffe08a"; ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.font = '800 28px "Noto Sans TC", sans-serif'; ctx.textAlign = "center"; ctx.fillText("主持人 Dyao", R, py + 33); ctx.restore();
-  }
-  setInterval(() => { if (!anim || (state && state.status !== "spinning")) draw(); }, 300);  // blink the lights
+    ctx.save(); const pw = 230, ph = 50, py = R + hr - 6;
+    const plate = ctx.createLinearGradient(0, py, 0, py + ph); plate.addColorStop(0, "#ff5f6d"); plate.addColorStop(1, "#b3122c");
+    ctx.beginPath(); ctx.roundRect(R - pw / 2, py, pw, ph, 14); ctx.fillStyle = plate; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = "#ffe08a"; ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = '900 30px "Noto Sans TC", sans-serif'; ctx.textAlign = "center"; ctx.fillText("🎤 主持人 Dyao", R, py + 35); ctx.restore();
 
-  // Rotate so the pointer (top, angle -90°) lands inside the winner's slice.
-  function spinTo(id, ms) {
+    // pointer (flaps when a peg hits it)
+    ctx.save(); ctx.translate(R, 26); ctx.rotate(flap);
+    ctx.beginPath(); ctx.moveTo(-30, -10); ctx.lineTo(30, -10); ctx.lineTo(0, 62); ctx.closePath();
+    const pg = ctx.createLinearGradient(0, -10, 0, 62); pg.addColorStop(0, "#fff3c4"); pg.addColorStop(1, "#e8a33d");
+    ctx.fillStyle = pg; ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.lineWidth = 4; ctx.strokeStyle = "#8a5a12"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -4, 10, 0, Math.PI * 2); ctx.fillStyle = "#d9483b"; ctx.fill(); ctx.restore();
+  }
+
+  // one animation loop for everything
+  let lastBoundary = null;
+  function frame(now) {
+    flap *= .82;
+    if (anim) {
+      const sl = slices(entrants), u = sliceAtPointer(sl);
+      if (u && lastBoundary !== u.e.id) { if (lastBoundary !== null) { tick(); flap = -.45; } lastBoundary = u.e.id; }
+    }
+    draw(now); stepFx(); requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  let hypeTimer = null;
+  function startHype() { let i = 0; clearInterval(hypeTimer); $("hype").textContent = HYPE[0];
+    hypeTimer = setInterval(() => { $("hype").textContent = HYPE[++i % HYPE.length]; }, 1100); }
+  function stopHype() { clearInterval(hypeTimer); $("hype").textContent = ""; }
+
+  // Rotate so the pointer (top) lands inside the winner's slice, slowing down like a real wheel.
+  function spinTo(id, ms, onDone) {
     const s = slices(entrants).find(x => x.e.id === id); if (!s) return;
-    const target = s.start + (s.end - s.start) * (0.2 + Math.random() * 0.6);
-    const pointer = -Math.PI / 2, from = rotation;
-    let to = pointer - target; const turns = 6 * Math.PI * 2;
-    to = from + turns + ((to - from) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-    const t0 = performance.now(), dur = Math.max(1500, ms);
-    cancelAnimationFrame(anim);
-    const step = now => { const k = Math.min(1, (now - t0) / dur); rotation = from + (to - from) * (1 - Math.pow(1 - k, 4)); draw(); anim = k < 1 ? requestAnimationFrame(step) : null; };
-    anim = requestAnimationFrame(step);
+    const target = s.start + (s.end - s.start) * (0.15 + Math.random() * 0.7);
+    const from = rotation, turns = 8 * Math.PI * 2;
+    const to = from + turns + ((((pointerAngle - target) - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const t0 = performance.now(), dur = Math.max(2000, ms);
+    winnerId = null; document.body.classList.add("spinning"); document.body.classList.remove("win"); startHype();
+    anim = true;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      rotation = from + (to - from) * (1 - Math.pow(1 - k, 4));
+      if (k < 1) requestAnimationFrame(step);
+      else { anim = null; document.body.classList.remove("spinning"); stopHype(); winnerId = id; document.body.classList.add("win");
+             fanfare(); confetti(160); onDone && onDone(); }
+    };
+    requestAnimationFrame(step);
   }
 
+  // ---------------------------------------------------------------- side panel + banner
   function renderSide(st) {
     $("list").innerHTML = entrants.map(e => `<div class="row"><span>${esc(e.name)}${(e.tags||[]).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</span><span>${e.weight} 份</span></div>`).join("") || '<p class="legend">沒有人</p>';
     if (st) {
-      $("winners").innerHTML = st.winners.map((w, i) => `<div class="row"><span>${i + 1}. ${esc(w.name)}</span></div>`).join("") || "—";
+      $("winners").innerHTML = st.winners.map((w, i) => `<div class="row win"><span>🏆 ${i + 1}. ${esc(w.name)}</span></div>`).join("") || "—";
       $("missedTitle").hidden = !st.missed.length;
       $("missed").innerHTML = st.missed.map(m => esc(m.name)).join("、");
     }
   }
-
+  let lastBeep = -1;
   function renderBanner(st) {
     const b = $("banner");
-    if (st.status === "spinning") { b.innerHTML = '<div class="count">轉動中…</div>'; return; }
+    if (st.status === "spinning") { b.innerHTML = ""; return; }
     if (st.status === "waiting" && st.current) {
-      const sec = Math.ceil(st.confirm_ms_left / 1000);
-      b.innerHTML = `<div class="winner">🎉 ${esc(st.current.name)}</div><div class="count ${st.responded ? "ok" : ""}">` +
-        (st.responded ? "✅ 已回應「我在」，等鳳凰確認" : "請說「我在」！") + ` ⏳ ${sec} 秒</div>`; return;
+      const sec = Math.ceil(st.confirm_ms_left / 1000), hot = sec <= 10, p = Math.max(0, st.confirm_ms_left / 600);
+      if (sec !== lastBeep && sec <= 10) { beep(hot); lastBeep = sec; }
+      b.innerHTML = `<div class="winner">🎉 ${esc(st.current.name)} 🎉</div><div class="count ${st.responded ? "ok" : ""}">` +
+        (st.responded ? "✅ 已回應「我在」，等主持人確認" : "快說「我在」！🎤") +
+        `<span class="timer ${hot ? "hot" : ""}" style="--p:${p}%" data-s="${sec}"></span></div>`; return;
     }
-    if (st.status === "confirmed" && st.winners.length) { b.innerHTML = `<div class="winner">🏆 ${esc(st.winners[st.winners.length - 1].name)} 得獎！</div>`; return; }
-    if (st.status === "expired" && st.missed.length) { b.innerHTML = `<div class="count bad">⌛ ${esc(st.missed[st.missed.length - 1].name)} 沒有確認，這次不算</div>`; return; }
-    if (st.status === "finished") { b.innerHTML = '<div class="count">🏁 抽獎結束，恭喜得獎者！</div>'; return; }
-    b.innerHTML = '<div class="count">等待開轉…</div>';
+    if (st.status === "confirmed" && st.winners.length) { b.innerHTML = `<div class="winner big">🏆 恭喜 ${esc(st.winners[st.winners.length - 1].name)} 得獎！</div>`; return; }
+    if (st.status === "expired" && st.missed.length) { b.innerHTML = `<div class="count bad">⌛ ${esc(st.missed[st.missed.length - 1].name)} 沒有確認，這次不算！再轉一次 🔁</div>`; return; }
+    if (st.status === "finished") { b.innerHTML = '<div class="winner big">🏁 抽獎結束，恭喜所有得獎者！</div>'; return; }
+    b.innerHTML = '<div class="count">準備好了嗎？🔥</div>';
+  }
+  function onTransition(st) {
+    if (st.status === prevStatus) return;
+    if (st.status === "confirmed") { cheer(); confetti(320); winnerId = st.winners.length ? st.winners[st.winners.length - 1].id : winnerId; }
+    if (st.status === "expired") { buzzer(); winnerId = null; document.body.classList.remove("win"); }
+    if (st.status === "ready" || st.status === "finished") { document.body.classList.remove("win"); }
+    if (st.status === "finished" && prevStatus) { cheer(); confetti(400); }
+    prevStatus = st.status;
   }
 
   async function poll() {
@@ -181,20 +323,19 @@
       const r = await fetch(`${API}/api/draw/${encodeURIComponent(TOKEN)}`, { cache: "no-store" });
       const st = await r.json();
       if (!r.ok) throw new Error(st.error || r.status);
-      $("sub").textContent = `${st.channel}　｜　剩 ${st.entrants.length} 人`;
+      $("sub").textContent = `${st.channel}　｜　剩 ${st.entrants.length} 人　｜　共 ${st.entrants.reduce((a, e) => a + e.weight, 0)} 份機會`;
       if (st.spin_id !== lastSpin && st.status === "spinning" && st.current) {
-        // Keep the spun person on the wheel while it turns, even if the list already changed.
         entrants = applyOrder(st.entrants.some(e => e.id === st.current.id) ? st.entrants : st.entrants.concat([st.current]));
         lastSpin = st.spin_id; spinTo(st.current.id, st.spin_ms_left);
-      } else if (st.status !== "spinning" && (st.status !== "waiting" || !anim)) {
+      } else if (!anim && st.status !== "spinning" && st.status !== "waiting") {
         const next = applyOrder(st.entrants);
-        if (JSON.stringify(next) !== JSON.stringify(entrants) && st.status !== "waiting") { entrants = next; draw(); }
+        if (JSON.stringify(next) !== JSON.stringify(entrants)) entrants = next;
         lastSpin = st.spin_id;
       }
-      state = st; renderSide(st); renderBanner(st); renderHost(st);
+      state = st; renderSide(st); renderBanner(st); renderHost(st); onTransition(st);
       if (st.status === "finished") return;
     } catch (e) { $("banner").innerHTML = `<div class="count err">讀不到抽獎資料：${esc(e.message)}</div>`; }
-    setTimeout(poll, 1000);
+    setTimeout(poll, 500);
   }
 
   function renderHost(st) {
@@ -206,11 +347,11 @@
     $("bFinish").disabled = st.status === "finished";
     $("bShuffle").disabled = busy;
     cv.classList.toggle("clickable", !$("bSpin").disabled);
-    $("hint").textContent = $("bSpin").disabled ? "" : "👆 點輪盤就開始轉";
+    $("hint").textContent = $("bSpin").disabled ? "" : "👆 點輪盤就開始轉！";
   }
-
   async function act(action) {
     if (action === "finish" && !confirm("確定要結束這場抽獎嗎？")) return;
+    if (!soundOn) enableSound();   // the host's click is allowed to start audio
     $("hostMsg").textContent = "處理中…";
     try {
       const r = await fetch(`${API}/api/draw/${encodeURIComponent(TOKEN)}/${action}?k=${encodeURIComponent(KEY)}`, { method: "POST" });
@@ -224,24 +365,25 @@
     const read = () => $("names").value.split("\n").map(s => s.trim()).filter(Boolean).map((s, i) => {
       const m = s.match(/^(.*?)\*(\d+)$/); return { id: String(i), name: (m ? m[1] : s).trim(), weight: m ? Math.max(1, +m[2]) : 1, tags: [] };
     });
-    $("names").addEventListener("input", () => { entrants = read(); draw(); renderSide(null); });
-    $("manualShuffle").addEventListener("click", () => { entrants = read(); shuffleManual(); });
-    cv.classList.add("clickable"); $("hint").textContent = "👆 點輪盤就開始轉";
-    cv.addEventListener("click", () => $("manualSpin").click());
-    function shuffleManual() {
+    const shuffleManual = () => {
       const lines = $("names").value.split("\n").filter(l => l.trim());
       for (let i = lines.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [lines[i], lines[j]] = [lines[j], lines[i]]; }
-      $("names").value = lines.join("\n"); entrants = read(); draw(); renderSide(null);
-    }
+      $("names").value = lines.join("\n"); entrants = read(); renderSide(null); tone(600, .08, "triangle", .08);
+    };
+    $("names").addEventListener("input", () => { entrants = read(); renderSide(null); });
+    $("manualShuffle").addEventListener("click", () => { if (!anim) shuffleManual(); });
+    cv.classList.add("clickable"); $("hint").textContent = "👆 點輪盤就開始轉！";
+    cv.addEventListener("click", () => $("manualSpin").click());
     $("manualSpin").addEventListener("click", () => {
+      if (anim) return; if (!soundOn) enableSound();
       entrants = read(); if (!entrants.length) return;
       const total = entrants.reduce((a, e) => a + e.weight, 0); let r = Math.random() * total;
       const w = entrants.find(e => (r -= e.weight) < 0) || entrants[0];
-      spinTo(w.id, 5000); setTimeout(() => { $("banner").innerHTML = `<div class="winner">🎉 ${esc(w.name)}</div>`; }, 5000);
+      $("banner").innerHTML = "";
+      spinTo(w.id, 6000, () => { $("banner").innerHTML = `<div class="winner big">🎉 ${esc(w.name)} 🎉</div>`; });
     });
   }
 
-  draw();
   $("bSpin").addEventListener("click", () => act("spin"));
   $("bConfirm").addEventListener("click", () => act("confirm"));
   $("bFinish").addEventListener("click", () => act("finish"));
